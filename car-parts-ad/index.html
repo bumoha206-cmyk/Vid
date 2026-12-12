@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:Cairo;font-weight:900;src:url(cairo-arabic-900-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Cairo;font-weight:900;src:url(cairo-latin-900-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:Cairo;font-weight:700;src:url(cairo-arabic-700-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Cairo;font-weight:700;src:url(cairo-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;font-family:Cairo,sans-serif;font-weight:900}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.bg{position:absolute;inset:-40px}
+.abs{position:absolute}
+.c{transform:translate(-50%,-50%)}
+.txt{position:absolute;direction:rtl;white-space:nowrap;line-height:1.15}
+.w{display:inline-block;will-change:transform}
+.disc svg{display:block;filter:drop-shadow(0 40px 50px rgba(0,0,0,.35))}
+.badge{position:absolute;width:118px;height:118px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 30px rgba(20,20,60,.28)}
+.badge svg{width:66px;height:66px}
+.row{position:absolute;left:-600px;white-space:nowrap;font-size:96px;line-height:150px;height:150px;padding:0 20px;direction:rtl}
+.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+</style>
+<script src="icons.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const W=1920,H=1080;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const prog=(t,a,b)=>clamp((t-a)/(b-a));
+const lerp=(a,b,p)=>a+(b-a)*p;
+const eOut=p=>1-Math.pow(1-p,3);
+const eOut5=p=>1-Math.pow(1-p,5);
+const eIn=p=>p*p*p;
+const eIO=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const eBack=p=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)};
+const NAVY='#16225c', RED='#ff4b5c';
+const stage=document.getElementById('stage');
+let uid=0;
+
+function h(html){const d=document.createElement('div');d.innerHTML=html.trim();return d.firstElementChild}
+function add(parent,html){const e=h(html);parent.appendChild(e);return e}
+// transform helper: el.dataset.pre holds the anchoring transform
+function tf(el,o){
+  const pre=el.dataset.pre||'';
+  el.style.transform=`${pre} translate(${o.x||0}px,${o.y||0}px) perspective(1800px) rotateX(${o.rx||0}deg) rotateY(${o.ry||0}deg) rotate(${o.r||0}deg) scale(${o.s??1})`;
+  el.style.opacity=o.op??1;
+  el.style.filter=o.blur>0.2?`blur(${o.blur}px)`:'none';
+}
+// words reveal
+function words(el,lt,start,stag=.14,dur=.45,dist=70){
+  [...el.querySelectorAll('.w')].forEach((w,i)=>{
+    const p=eOut(prog(lt,start+i*stag,start+i*stag+dur));
+    w.style.transform=`translateY(${(1-p)*dist}px) scale(${lerp(.85,1,p)})`;
+    w.style.opacity=p; w.style.filter=p<.98?`blur(${(1-p)*14}px)`:'none';
+  });
+}
+function wspan(text,color){return text.split(' ').map(t=>`<span class="w" style="color:${color}">${t}</span>`).join('<span class="w">&nbsp;</span>')}
+
+// ---------- brake disc ----------
+function discSVG(cal,size){
+  const id='g'+(uid++);
+  let holes='';
+  for(const [r,n,off] of [[175,18,0],[205,18,10],[235,18,0]]){
+    for(let i=0;i<n;i++){const a=(i*360/n+off+(r-175)*0.35)*Math.PI/180;holes+=`<circle cx="${(r*Math.cos(a)).toFixed(1)}" cy="${(r*Math.sin(a)).toFixed(1)}" r="8.5" fill="#4a515c"/>`}
+  }
+  let rings='';for(let r=150;r<=272;r+=6)rings+=`<circle r="${r}" fill="none" stroke="#fff" stroke-opacity="${(r%12?0.10:0.05)}" stroke-width="2"/>`;
+  let lugs='';for(let i=0;i<5;i++){const a=(i*72-90)*Math.PI/180;lugs+=`<circle cx="${(78*Math.cos(a)).toFixed(1)}" cy="${(78*Math.sin(a)).toFixed(1)}" r="17" fill="#2c3038"/><circle cx="${(78*Math.cos(a)).toFixed(1)}" cy="${(78*Math.sin(a)).toFixed(1)}" r="17" fill="none" stroke="#8d96a3" stroke-width="3"/>`}
+  const arc=(r,a0,a1)=>{const p=a=>[(r*Math.cos(a*Math.PI/180)).toFixed(1),(r*Math.sin(a*Math.PI/180)).toFixed(1)];const [x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`};
+  return `<svg width="${size}" height="${size}" viewBox="-310 -310 620 620">
+  <defs>
+   <radialGradient id="${id}m" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#d3d8df"/><stop offset="1" stop-color="#848d9a"/></radialGradient>
+   <radialGradient id="${id}h" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#e7ebf0"/><stop offset="1" stop-color="#7d8693"/></radialGradient>
+   <linearGradient id="${id}c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g class="rotor">
+   <circle r="282" fill="url(#${id}m)"/>
+   ${rings}${holes}
+   <circle r="282" fill="none" stroke="#5f6773" stroke-width="7"/>
+   <circle r="140" fill="#9aa3af"/>
+   <circle r="132" fill="url(#${id}h)" stroke="#6c7480" stroke-width="6"/>
+   ${lugs}
+   <circle r="44" fill="#22262d"/><circle r="44" fill="none" stroke="#9aa3af" stroke-width="5"/>
+  </g>
+  <g>
+   <path d="${arc(250,-78,-8)}" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="104" stroke-linecap="round" transform="translate(6,10)"/>
+   <path d="${arc(250,-78,-8)}" fill="none" stroke="${cal}" stroke-width="100" stroke-linecap="round"/>
+   <path d="${arc(250,-78,-8)}" fill="none" stroke="url(#${id}c)" stroke-width="100" stroke-linecap="round"/>
+   <path d="${arc(282,-72,-14)}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="6" stroke-linecap="round"/>
+  </g></svg>`;
+}
+function makeDisc(parent,cal,size=520){
+  const el=add(parent,`<div class="abs disc" style="left:0;top:0">${discSVG(cal,size)}</div>`);
+  el.dataset.pre=`translate(-${size/2}px,-${size/2}px)`;
+  el.rotor=el.querySelector('.rotor');
+  el.spin=a=>el.rotor.setAttribute('transform',`rotate(${a})`);
+  return el;
+}
+// place + animate disc; cx,cy absolute center
+function disc(el,cx,cy,o){tf(el,{...o,x:cx+(o.x||0),y:cy+(o.y||0)});el.spin(o.spin||0)}
+
+// ---------- logo (gear + wordmark) ----------
+function gearPath(n=10,ro=100,ri=80,rh=34){
+  const st=2*Math.PI/n;let pts=[];
+  for(let i=0;i<n;i++){const b=i*st;[[ri,0],[ro,.16],[ro,.44],[ri,.6]].forEach(([r,f])=>pts.push([r*Math.cos(b+st*f),r*Math.sin(b+st*f)]))}
+  return 'M'+pts.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join(' L')+` Z M${rh} 0 A${rh} ${rh} 0 1 0 ${-rh} 0 A${rh} ${rh} 0 1 0 ${rh} 0 Z`;
+}
+function gearSVG(size,color){return `<svg width="${size}" height="${size}" viewBox="-110 -110 220 220"><path class="gp" d="${gearPath()}" fill="${color}" fill-rule="evenodd"/></svg>`}
+
+// ---------- brand badge / logo ----------
+function logoSVG(key,color,size){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${ICONS[key]}" fill="${color}"/></svg>`}
+
+// ---------- car icon ----------
+const CAR=`<svg width="170" height="72" viewBox="0 0 220 92"><path d="M8 66 Q10 46 38 42 L72 20 Q82 13 98 13 L142 13 Q158 13 168 24 L188 42 Q208 44 212 58 L212 70 L8 70 Z" fill="#fff"/><path d="M80 24 Q86 20 96 20 L120 20 L120 42 L58 42 Z M128 20 L142 20 Q152 20 160 28 L172 42 L128 42 Z" fill="#ffb59c"/><circle cx="56" cy="70" r="17" fill="${NAVY}"/><circle cx="56" cy="70" r="7" fill="#cfd5dd"/><circle cx="168" cy="70" r="17" fill="${NAVY}"/><circle cx="168" cy="70" r="7" fill="#cfd5dd"/></svg>`;
+
+// =========================================================
+const scenes=[];
+function scene(dur,build,update){const el=add(stage,'<section class="scene"></section>');const s={dur,el};s.ctx=build(el);s.update=update;scenes.push(s);}
+const bgZoom=(ctx,lt,d)=>tf(ctx.bg,{s:1+.05*lt/d});
+
+// S1 — one store
+scene(2.4,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 60% 45%,#1d3f9a 0%,#0c1f5c 45%,#050d2b 100%)"></div>`);
+  const d=makeDisc(el,RED,540);
+  const t=add(el,`<div class="txt" style="right:170px;top:400px;font-size:170px">${wspan('متجر','#fff')} ${wspan('واحد.',RED)}</div>`);
+  return {bg,d,t};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  const p=eOut5(prog(lt,0,.8));
+  disc(c.d,560,560,{x:lerp(-900,0,p),ry:lerp(55,-16,p),rx:6,r:lerp(-25,-8,p),spin:lerp(-540,0,p)+25*lt,blur:(1-p)*18});
+  words(c.t,lt,.45,.22);
+});
+
+// S2 — every car… every brand (logos orbit instead of currencies)
+const ORBIT=['toyota','hyundai','nissan','kia','ford','chevrolet','honda','mazda'];
+scene(4.6,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 30% 110%,#ffd9b0 0%,#ff9a86 35%,#f4566c 75%,#e8435f 100%)"></div>`);
+  const streaks=[];for(let i=0;i<14;i++)streaks.push(add(el,`<div class="abs" style="left:0;top:${120+i*62}px;height:${3+(i%3)*2}px;width:${260+(i*97)%300}px;border-radius:4px;background:rgba(255,255,255,${.25+(i%4)*.1})"></div>`));
+  const ring=add(el,`<svg class="abs" style="left:0;top:0" width="1920" height="1080"><circle cx="500" cy="560" r="330" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3" stroke-dasharray="2075" stroke-dashoffset="2075"/></svg>`).querySelector('circle');
+  const d=makeDisc(el,'#1fb26e',500);
+  const badges=ORBIT.map(k=>{const b=add(el,`<div class="badge">${logoSVG(k,'#'+ICONHEX[k],66)}</div>`);b.dataset.pre='translate(-59px,-59px)';return b});
+  const t1=add(el,`<div class="txt" style="right:170px;top:330px;font-size:150px">${wspan('لكل','#fff')} ${wspan('سيارة...','#fff')}</div>`);
+  const t2=add(el,`<div class="txt" style="right:170px;top:520px;font-size:150px">${wspan('ولكل','#fff')} ${wspan('ماركة.',NAVY)}</div>`);
+  return {bg,streaks,ring,d,badges,t1,t2};
+},(c,lt,dd)=>{
+  bgZoom(c,lt,dd);
+  c.streaks.forEach((s,i)=>{const sp=1400+(i*173)%900;const x=((i*331)%2200)-sp*lt*1.2;const fade=1-prog(lt,1.9,2.3);tf(s,{x:((x%2600)+2600)%2600-400,op:fade})});
+  const p=eOut5(prog(lt,0,.8)), p2=eIO(prog(lt,1.9,2.5));
+  const cx=lerp(520,500,p2), cy=560;
+  disc(c.d,cx,cy,{x:lerp(-500,0,p),y:lerp(400,0,p),ry:lerp(-40,-14,p)*(1-p2),rx:lerp(30,8,p)*(1-p2),r:lerp(30,-10,p)*(1-p2),spin:lerp(400,0,p)+40*lt,s:lerp(1,.86,p2),blur:(1-p)*16});
+  words(c.t1,lt,.35,.2);
+  const pr=eOut(prog(lt,2.0,2.7));c.ring.setAttribute('stroke-dashoffset',2075*(1-pr));
+  const rot=(lt-2)*28*Math.PI/180;
+  c.badges.forEach((b,i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/ORBIT.length+rot;
+    const pb=prog(lt,2.15+i*.07,2.6+i*.07);
+    tf(b,{x:cx+330*Math.cos(a),y:cy+330*Math.sin(a),s:pb>0?eBack(pb):0,op:pb>0?1:0});
+  });
+  words(c.t2,lt,2.2,.2);
+});
+
+// S3 — zero delivery fees
+scene(2.1,el=>{
+  const bg=add(el,`<div class="bg" style="background:linear-gradient(120deg,#ffffff 0%,#f6f1ee 100%)"></div>`);
+  const z=add(el,`<div class="abs" style="left:420px;top:540px;font-size:760px;line-height:1;color:#ff5a46;font-weight:900">0</div>`);z.dataset.pre='translate(-50%,-50%)';
+  const d=makeDisc(el,'#ff4b5c',620);
+  const t=add(el,`<div class="txt" style="left:400px;top:290px;width:520px;text-align:right">
+    <div style="font-size:70px;color:${NAVY}">${wspan('بدون',NAVY)}</div>
+    <div style="font-size:150px;margin-top:-20px">${wspan('رسوم',NAVY)}</div>
+    <div style="font-size:150px;margin-top:-5px">${wspan('توصيل.',NAVY)}</div></div>`);
+  return {bg,z,d,t};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  const pz=prog(lt,.05,.6);tf(c.z,{s:pz>0?eBack(pz):0,r:lerp(-20,0,eOut(pz))});
+  const p=eOut5(prog(lt,0,.75));
+  disc(c.d,1380,560,{x:lerp(700,0,p),ry:lerp(-50,14,p),rx:5,r:lerp(30,6,p),spin:lerp(500,0,p)+30*lt,blur:(1-p)*18});
+  words(c.t,lt,.3,.18);
+});
+
+// S4 — best price
+scene(1.9,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 70% 40%,#1b7cff 0%,#0a55d6 50%,#073c9e 100%)"></div>`);
+  const ghost=add(el,`<div class="txt" style="right:0;top:470px;font-size:300px;color:rgba(255,255,255,.22)">بالسوق</div>`);
+  const d=makeDisc(el,'#eef1f5',560);
+  const t=add(el,`<div class="txt" style="right:760px;top:300px;font-size:170px;text-align:right"><div>${wspan('أفضل','#5ff2d6')}</div><div style="margin-top:-30px">${wspan('سعر','#fff')}</div></div>`);
+  return {bg,ghost,d,t};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  tf(c.ghost,{x:lerp(-200,-1500,lt/d),blur:10});
+  const p=eOut5(prog(lt,0,.7));
+  disc(c.d,1430,540,{y:lerp(-700,0,p),ry:-20,rx:lerp(40,10,p),r:lerp(-40,-6,p),spin:lerp(-450,0,p)-30*lt,blur:(1-p)*18});
+  words(c.t,lt,.25,.2);
+});
+
+// S5 — counterfeit? → genuine
+scene(2.2,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 20% 30%,#ffffff 0%,#e6e0ff 40%,#c2b2ff 100%)"></div>`);
+  const d=makeDisc(el,RED,540);
+  const t1=add(el,`<div class="txt" style="right:190px;top:410px;font-size:150px">${wspan('قطع',NAVY)} ${wspan('تقليد؟',NAVY)}</div>`);
+  const strike=add(el,`<div class="abs" style="right:180px;top:525px;height:16px;width:0;border-radius:10px;background:#ff3d4f"></div>`);
+  const t2=add(el,`<div class="txt" style="right:190px;top:410px;font-size:150px">${wspan('أصلية',NAVY)} <span class="w ltr" style="color:#1aa35a">100%</span></div>`);
+  const chk=add(el,`<div class="abs" style="right:1010px;top:470px;width:120px;height:120px;border-radius:50%;background:#1fb26e;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 30px rgba(20,90,50,.3)"><svg width="70" height="70" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`);
+  return {bg,d,t1,t2,strike,chk};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  const p=eOut5(prog(lt,0,.7));
+  disc(c.d,520,560,{x:lerp(-800,0,p),ry:lerp(50,-18,p),rx:6,r:lerp(-20,-6,p),spin:lerp(-500,0,p)+28*lt,blur:(1-p)*18});
+  words(c.t1,lt,.25,.2);
+  const ps=eOut(prog(lt,.85,1.15));c.strike.style.width=(ps*740)+'px';
+  const out=eIn(prog(lt,1.2,1.4));c.t1.style.opacity=1-out;c.strike.style.opacity=1-out;
+  c.t2.style.opacity=lt>1.3?1:0;words(c.t2,lt,1.35,.18);
+  const pc=prog(lt,1.65,2.0);tf(c.chk,{s:pc>0?eBack(pc):0,r:lerp(-90,0,eOut(pc))});
+});
+
+// S6 — scrolling brand ribbons
+scene(1.2,el=>{
+  const bg=add(el,`<div class="bg" style="background:${NAVY}"></div>`);
+  const wrap=add(el,`<div class="abs" style="left:-200px;top:-260px;width:2400px;height:1600px"></div>`);
+  const cols=[[RED,'#fff'],['#fff',NAVY],[NAVY,'#fff']];
+  const unit='ترس  ✦  ';
+  const rows=[];for(let i=0;i<10;i++){const [b,f]=cols[i%3];rows.push(add(wrap,`<div class="row" style="top:${i*160}px;background:${b};color:${f}">${unit.repeat(16)}</div>`))}
+  return {bg,wrap,rows};
+},(c,lt,d)=>{
+  tf(c.wrap,{r:-8,s:lerp(1.25,1.05,eOut(prog(lt,0,1.2)))});
+  c.rows.forEach((r,i)=>tf(r,{x:(i%2?1:-1)*(lt*900+(i*137)%400)}));
+});
+
+// S7 — trust counter
+scene(2.4,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 65% 40%,#2cc46f 0%,#17a157 50%,#0d7f42 100%)"></div>`);
+  const ds=[['#ff9ec4',0],['#ffffff',1],[RED,2]].map(([col])=>makeDisc(el,col,440));
+  const small=add(el,`<div class="txt" style="right:190px;top:330px;font-size:64px;color:#fff;font-weight:700">${wspan('بثقة أكثر من','#fff')}</div>`);
+  const num=add(el,`<div class="txt" style="right:180px;top:390px;font-size:200px;color:#fff;direction:ltr"><span class="n">+0</span></div>`);
+  const sub=add(el,`<div class="txt" style="right:190px;top:640px;font-size:80px">${wspan('عميل راضٍ','#d8ffe8')}</div>`);
+  return {bg,ds,small,num,sub};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  c.ds.forEach((dd,i)=>{const p=eOut5(prog(lt,i*.12,.7+i*.12));disc(dd,430+i*90,520+i*40,{x:lerp(-900,0,p),ry:-22,rx:8,r:lerp(-30,-10+i*8,p),spin:lerp(-400,0,p)+20*lt*(i+1),blur:(1-p)*16,op:p>0?1:0})});
+  words(c.small,lt,.2,.06);
+  const pn=eOut(prog(lt,.3,1.9));c.num.querySelector('.n').textContent='+'+Math.round(pn*120000).toLocaleString('en-US');
+  tf(c.num,{s:lerp(.8,1,eOut(prog(lt,.3,.7))),op:prog(lt,.3,.5)});
+  words(c.sub,lt,1.0,.15);
+});
+
+// S8 — brand roll (brand logos instead of currencies)
+const BRANDS=[
+  {k:'toyota',n:'تويوتا',bg:'radial-gradient(ellipse at 30% 50%,#ff3a48,#d9142a)',cal:'#ffffff',col:'#fff'},
+  {k:'hyundai',n:'هيونداي',bg:'radial-gradient(ellipse at 30% 50%,#1c6fe8,#0a46a8)',cal:'#ff6a3d',col:'#fff'},
+  {k:'nissan',n:'نيسان',bg:'radial-gradient(ellipse at 30% 50%,#2a3350,#0e1222)',cal:'#e9edf2',col:'#fff'},
+  {k:'kia',n:'كيا',bg:'radial-gradient(ellipse at 30% 50%,#ffe3ee,#ffc2d8)',cal:'#ff4b5c',col:NAVY},
+  {k:'ford',n:'فورد',bg:'radial-gradient(ellipse at 30% 50%,#ff8250,#ff5a36)',cal:'#1c6fe8',col:'#fff'},
+];
+const BD=.8;
+scene(BRANDS.length*BD,el=>{
+  return BRANDS.map(b=>{
+    const g=add(el,`<div class="abs" style="inset:0;display:none"></div>`);
+    const bg=add(g,`<div class="bg" style="background:${b.bg}"></div>`);
+    const big=add(g,`<div class="abs" style="left:560px;top:540px">${logoSVG(b.k,b.col==='#fff'?'rgba(255,255,255,.16)':'rgba(22,34,92,.12)',1000)}</div>`);big.dataset.pre='translate(-50%,-50%)';
+    const d=makeDisc(g,b.cal,520);
+    const t=add(g,`<div class="txt" style="right:200px;top:410px;font-size:210px;color:${b.col}">${b.n}</div>`);
+    const chip=add(g,`<div class="badge" style="right:230px;top:300px;width:96px;height:96px">${logoSVG(b.k,'#'+ICONHEX[b.k],56)}</div>`);
+    return {g,bg,big,d,t,chip};
+  });
+},(subs,lt)=>{
+  const idx=Math.min(subs.length-1,Math.floor(lt/BD));
+  subs.forEach((s,i)=>s.g.style.display=i===idx?'block':'none');
+  const s=subs[idx],l=lt-idx*BD;
+  tf(s.bg,{s:1+.06*l});
+  tf(s.big,{s:lerp(1.25,1,eOut(prog(l,0,.8))),r:lerp(-8,0,eOut(prog(l,0,.8)))});
+  const p=eOut5(prog(l,0,.45));
+  disc(s.d,560,560,{y:lerp(idx%2?-500:500,0,p),ry:-16,rx:8,r:lerp(idx%2?30:-30,-6,p),spin:lerp(idx%2?300:-300,0,p)+30*l,blur:(1-p)*16});
+  const pt=eOut5(prog(l,.08,.45));tf(s.t,{x:lerp(260,0,pt),op:pt,blur:(1-pt)*24});
+  const pc=prog(l,.2,.5);tf(s.chip,{s:pc>0?eBack(pc):0});
+});
+
+// S9 — delivery anywhere
+scene(2.4,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 70% 30%,#ff8a55,#ff5a36 55%,#f0462c)"></div>`);
+  const svg=add(el,`<svg class="abs" style="left:0;top:0" width="1920" height="1080"><path id="arcp" d="M380 760 Q 1000 40 1990 520" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>`);
+  const path=svg.querySelector('path');const L=path.getTotalLength();path.style.strokeDasharray=L;path.style.strokeDashoffset=L;
+  const car=add(el,`<div class="abs" style="left:0;top:0">${CAR}</div>`);car.dataset.pre='translate(-85px,-60px)';
+  const d=makeDisc(el,'#f7e9da',500);
+  const t1=add(el,`<div class="txt" style="right:170px;top:470px;font-size:120px">${wspan('نوصّلك لأي مكان...','#fff')}</div>`);
+  const t2=add(el,`<div class="txt" style="right:170px;top:620px;font-size:120px">${wspan('خلال','#fff')} <span class="w ltr" style="color:${NAVY}">24</span> ${wspan('ساعة',NAVY)}</div>`);
+  return {bg,path,L,car,d,t1,t2};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  const p=eOut5(prog(lt,0,.7));
+  disc(c.d,380,760,{x:lerp(-700,0,p),ry:lerp(40,-14,p),rx:12,r:lerp(-20,-8,p),spin:lerp(-450,0,p)+30*lt,blur:(1-p)*16});
+  const pa=eIO(prog(lt,.25,2.1));c.path.style.strokeDashoffset=c.L*(1-pa);
+  const pt=c.path.getPointAtLength(c.L*pa),pt2=c.path.getPointAtLength(Math.min(c.L,c.L*pa+2));
+  const ang=Math.atan2(pt2.y-pt.y,pt2.x-pt.x)*180/Math.PI;
+  tf(c.car,{x:pt.x,y:pt.y,r:ang,op:pa>0.001&&pa<.999?1:0});
+  words(c.t1,lt,.3,.15);words(c.t2,lt,1.1,.18);
+});
+
+// S10 — cities
+const CITIES=[
+  {n:'الرياض',bg:'radial-gradient(ellipse at 30% 50%,#ff6a5e,#f2473f)',cal:'#ffffff',col:'#fff'},
+  {n:'جدة',bg:'radial-gradient(ellipse at 30% 50%,#fff0f5,#ffd2e2)',cal:'#ff5a36',col:NAVY},
+  {n:'الدمام',bg:'radial-gradient(ellipse at 30% 50%,#1e2847,#0b0f1e)',cal:'#e9edf2',col:'#fff'},
+];
+const CD=.55;
+scene(CITIES.length*CD,el=>CITIES.map(b=>{
+  const g=add(el,`<div class="abs" style="inset:0;display:none"></div>`);
+  const bg=add(g,`<div class="bg" style="background:${b.bg}"></div>`);
+  const d=makeDisc(g,b.cal,500);
+  const t=add(g,`<div class="txt" style="right:230px;top:410px;font-size:200px;color:${b.col}">${b.n}</div>`);
+  return {g,bg,d,t};
+}),(subs,lt)=>{
+  const idx=Math.min(subs.length-1,Math.floor(lt/CD));
+  subs.forEach((s,i)=>s.g.style.display=i===idx?'block':'none');
+  const s=subs[idx],l=lt-idx*CD;
+  const p=eOut5(prog(l,0,.35));
+  disc(s.d,560,550,{x:lerp(-300,0,p),ry:-18,rx:8,r:-8+idx*6,spin:lerp(-250,0,p)+30*l,blur:(1-p)*12});
+  const pt=eOut5(prog(l,.05,.35));tf(s.t,{y:lerp(80,0,pt),op:pt,blur:(1-pt)*20});
+});
+
+// S11 — logo reveal
+scene(1.6,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 50% 50%,#1a1d2b 0%,#050508 70%)"></div>`);
+  const logo=add(el,`<div class="abs" style="left:960px;top:540px;display:flex;align-items:center;gap:40px;direction:rtl">
+     <div style="font-size:300px;color:#fff;text-shadow:0 0 40px rgba(255,255,255,.55),0 0 90px rgba(255,75,92,.55)">ترس</div>
+     <div class="gear">${gearSVG(250,RED)}</div></div>`);logo.dataset.pre='translate(-50%,-50%)';
+  const sweep=add(el,`<div class="abs" style="left:0;top:0;width:260px;height:1400px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent)"></div>`);
+  return {bg,logo,gear:logo.querySelector('.gear'),sweep};
+},(c,lt,d)=>{
+  const p=eOut5(prog(lt,0,.7));
+  tf(c.logo,{s:lerp(1.6,1,p),op:p,blur:(1-p)*30});
+  tf(c.gear,{r:lerp(-220,0,p)+15*lt});
+  tf(c.sweep,{x:lerp(-400,2200,prog(lt,.5,1.3)),y:-160,r:18});
+});
+
+// S12 — end card
+scene(2.6,el=>{
+  const bg=add(el,`<div class="bg" style="background:radial-gradient(ellipse at 30% 60%,#f4f1ff,#d8cfff 70%,#c7baff)"></div>`);
+  const d=makeDisc(el,RED,560);
+  const logo=add(el,`<div class="abs" style="right:150px;top:110px;display:flex;align-items:center;gap:18px;direction:rtl"><div style="font-size:110px;color:${NAVY}">ترس</div>${gearSVG(100,RED)}</div>`);
+  const t=add(el,`<div class="txt" style="right:160px;top:330px;font-size:130px;text-align:right"><div>${wspan('قطع غيار أصلية','#ff3d52')}</div><div style="margin-top:-20px">${wspan('لكل سيارة',NAVY)}</div></div>`);
+  const cta=add(el,`<div class="abs" style="right:170px;top:740px;padding:10px 70px 24px;border-radius:80px;background:${NAVY};color:#fff;font-size:72px;direction:rtl;box-shadow:0 18px 40px rgba(22,34,92,.3)">اطلب الآن</div>`);
+  return {bg,d,logo,t,cta};
+},(c,lt,d)=>{
+  bgZoom(c,lt,d);
+  const p=eOut5(prog(lt,0,.9));
+  disc(c.d,470,600,{x:lerp(-600,0,p),ry:-20,rx:10,r:-8,spin:lerp(-400,0,p)+20*lt,op:lerp(0,.55,p),blur:lerp(20,7,p)});
+  const pl=eOut(prog(lt,.1,.5));tf(c.logo,{y:lerp(-40,0,pl),op:pl});
+  words(c.t,lt,.3,.12);
+  const pc=prog(lt,1.0,1.4);tf(c.cta,{s:pc>0?eBack(pc):0});
+  const f=prog(lt,2.25,2.6);stage.style.opacity=1-f*0; // hold
+});
+
+const TOTAL=scenes.reduce((a,s)=>a+s.dur,0);
+window.TOTAL=TOTAL;
+window.SCENE_STARTS=scenes.reduce((a,s,i)=>{a.push(i?a[i-1]+scenes[i-1].dur:0);return a},[]);
+window.render=t=>{
+  let acc=0;
+  scenes.forEach(s=>{const on=t>=acc&&t<acc+s.dur;s.el.style.display=on?'block':'none';if(on)s.update(s.ctx,t-acc,s.dur);acc+=s.dur;});
+};
+Promise.all(['900','700'].flatMap(w=>[document.fonts.load(w+' 60px Cairo','ترس قطع'),document.fonts.load(w+' 60px Cairo','0123+%')])).then(()=>document.fonts.ready).then(()=>{window.READY=true;render(0)});
+</script>
+</body>
+</html>
