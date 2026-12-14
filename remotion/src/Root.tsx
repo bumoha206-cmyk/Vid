@@ -1,13 +1,14 @@
 import React from 'react';
 import {Composition} from 'remotion';
 import {Ad} from './Ad';
+import timeline from './timeline.json';
 
 export const RemotionRoot: React.FC = () => (
   <Composition
     id="Ad"
     component={Ad}
-    durationInFrames={450}
-    fps={30}
+    durationInFrames={timeline.total}
+    fps={timeline.fps}
     width={1080}
     height={1920}
   />
